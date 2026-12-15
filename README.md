@@ -11,7 +11,7 @@
 
 Over 20 years of combined experience across military service, information technology, and super intelligence. Dallas, TX. Interested in remote forward-deployed roles.
 
-[Website](https://www.elliyeen.com) · [**Work with me: send me a message on LinkedIn**](https://www.linkedin.com/in/abbasabdullah)
+[**View my résumé**](https://github.com/elliyeen/resume) · [Website](https://www.elliyeen.com) · [**Work with me: send me a message on LinkedIn**](https://www.linkedin.com/in/abbasabdullah)
 
 ## How I work
 

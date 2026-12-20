@@ -45,8 +45,17 @@ Our mission is to reduce fraud, waste, and administrative complexity while impro
 
 [Discover PayBlue at payblue.app](https://payblue.app)
 
-**[CLEARED benchmark](docs/github-portfolio/case-studies/cleared.md)** · benchmark on synthetic data · [source](https://github.com/elliyeen/cleared-public)<br>
-A payment-authorization checker measured against a baseline, holdouts and automatic safety gates, with a regression reported and not hidden. Reproduces with a few commands. Deterministic code, no model, no customers or revenue.
+**[CLEARED](docs/github-portfolio/case-studies/cleared.md) — Pay the Right People. Every Time.**
+
+One fraudulent invoice. One changed bank account. One duplicate payment. That's all it takes for a business to lose thousands of dollars.
+
+CLEARED is a payment verification and fraud prevention platform being developed to help businesses identify suspicious invoices, unauthorized payment instructions, duplicate payments, and vendor discrepancies before money leaves their accounts.
+
+Designed for business owners, finance teams, and accounting professionals, CLEARED brings intelligence, transparency, and independent verification to accounts payable.
+
+**Verify before you pay. Protect every dollar.**
+
+[Explore the CLEARED engineering benchmark](https://github.com/elliyeen/cleared-public)
 
 ## More work
 

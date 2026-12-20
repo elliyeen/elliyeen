@@ -21,7 +21,7 @@ Every project below says how far it got along that line, and what is not proven.
 
 ## Flagship work
 
-**[Screenwriter](docs/github-portfolio/case-studies/screenwriter.md)** · live product, private beta · [live app](https://write.elliyeen.com) · [public source (v0.6.3)](https://github.com/elliyeen/screenwriter)<br>
+**[Screenwriter](docs/github-portfolio/case-studies/screenwriter.md)** · live product<br>
 A private place to write screenplays, books and scripts in any browser, with exact page formats and print-ready export. Built from research into what writers complain about in existing tools. Rule-based, no AI model. Cloudflare Workers, D1, Durable Objects, R2. 27 unit checks pass on a fresh clone. No third-party security audit. No user figures published.
 
 **[PayBlue](docs/github-portfolio/case-studies/payblue.md)** · concept and early prototype · [site](https://payblue.app)<br>

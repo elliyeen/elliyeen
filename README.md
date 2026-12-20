@@ -31,8 +31,19 @@ Built on modern cloud infrastructure and designed around the needs of writers, S
 
 [Start writing at write.elliyeen.com](https://write.elliyeen.com)
 
-**[PayBlue](docs/github-portfolio/case-studies/payblue.md)** · concept and early prototype · [site](https://payblue.app)<br>
-An idea to protect Texas benefit cards by moving the secret from the card to a protected identity on the phone. The front end and a Rust API skeleton exist. Sign-in, wallet, transactions and cryptography are **not built yet**. No live payments, and no approval, certification or endorsement by any government body is claimed. Source is private.
+**[PayBlue](docs/github-portfolio/case-studies/payblue.md) — The Future of Public Benefits.**
+
+Essential benefits should be secure, accessible, and simple to use.
+
+PayBlue is an AI-native public benefits technology platform being developed to modernize how government benefits are delivered, managed, and protected.
+
+From digital identity and secure payments to fraud prevention, transaction intelligence, and program administration, PayBlue is designed to address the challenges facing benefit recipients, retailers, financial institutions, and government agencies.
+
+Our mission is to reduce fraud, waste, and administrative complexity while improving accessibility, transparency, and the everyday benefits experience.
+
+**Protect what matters. Simplify the experience. Modernize public benefits.**
+
+[Discover PayBlue at payblue.app](https://payblue.app)
 
 **[CLEARED benchmark](docs/github-portfolio/case-studies/cleared.md)** · benchmark on synthetic data · [source](https://github.com/elliyeen/cleared-public)<br>
 A payment-authorization checker measured against a baseline, holdouts and automatic safety gates, with a regression reported and not hidden. Reproduces with a few commands. Deterministic code, no model, no customers or revenue.

@@ -17,8 +17,6 @@ Over 20 years of combined experience across military service, information techno
 
 Understand the customer problem → find the constraint → design → engineer → test independently → deploy → measure the outcome.
 
-Every project below says how far it got along that line, and what is not proven.
-
 ## Flagship work
 
 **[Screenwriter](docs/github-portfolio/case-studies/screenwriter.md)** · live product<br>

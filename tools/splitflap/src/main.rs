@@ -1,6 +1,6 @@
 //! ELLIYEEN split-flap board generator.
 //!
-//! Renders a deterministic 60 s loop to an animated GIF (GitHub READMEs do not
+//! Renders a deterministic 80 s loop to an animated GIF (GitHub READMEs do not
 //! run JavaScript) plus a static PNG for `prefers-reduced-motion`.
 //!
 //!   cargo run --release -- --out ../../assets [--stills /tmp/stills]
@@ -12,9 +12,9 @@ use scenes::*;
 use std::{borrow::Cow, collections::HashMap, fs::File, io::BufWriter, path::PathBuf};
 
 const HALF: usize = TH / 2;
-const FRX: usize = 18; // frame width left/right
-const FT: usize = 18; // frame top
-const FB: usize = 36; // frame bottom (label plate)
+const FRX: usize = 26; // frame width left/right
+const FT: usize = 26; // frame top
+const FB: usize = 54; // frame bottom (label plate)
 const TRANSPARENT: u8 = 0; // palette slot 0 is reserved for the rounded corners
 const W: usize = COLS * TW + 2 * FRX;
 const H: usize = ROWS * TH + FT + FB;
@@ -54,37 +54,17 @@ fn make_face(t: &Tile, pal: &mut Pal) -> Vec<u8> {
         }
     }
     if t.ch != ' ' {
-        if t.tall {
-            // 9-row cell, 2x2 pixel cells (1px bolder horizontally), rows 0-8 at y 1..18
-            let g = font::glyph9(t.ch);
-            let (x0, y0) = (2usize, 1usize);
-            for (gy, row) in g.iter().enumerate() {
-                for gx in 0..5 {
-                    if row & (1 << (4 - gx)) != 0 {
-                        for dy in 0..2 {
-                            for dx in 0..3 {
-                                let (x, y) = (x0 + gx * 2 + dx, y0 + gy * 2 + dy);
-                                if x < TW - 1 && y < TH - 1 {
-                                    px[y * TW + x] = t.fg;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            let g = font::glyph(t.ch);
-            let (x0, y0) = (2usize, 2usize);
-            for (gy, row) in g.iter().enumerate() {
-                for gx in 0..5 {
-                    if row & (1 << (4 - gx)) != 0 {
-                        // 2x2 cells grown by 1px: bold stroke that fills the flap
-                        for dy in 0..3 {
-                            for dx in 0..3 {
-                                let (x, y) = (x0 + gx * 2 + dx, y0 + gy * 2 + dy);
-                                if x < TW - 1 && y < TH - 1 {
-                                    px[y * TW + x] = t.fg;
-                                }
+        // 2x2 px cells grown by 1px; tall glyphs have 9 rows, caps-only glyphs 7
+        let (rows, y0): (Vec<u8>, usize) =
+            if t.tall { (font::glyph9(t.ch).to_vec(), 2) } else { (font::glyph(t.ch).to_vec(), 4) };
+        for (gy, row) in rows.iter().enumerate() {
+            for gx in 0..5 {
+                if row & (1 << (4 - gx)) != 0 {
+                    for dy in 0..3 {
+                        for dx in 0..3 {
+                            let (x, y) = (2 + gx * 2 + dx, y0 + gy * 2 + dy);
+                            if x < TW - 1 && y < TH - 1 {
+                                px[y * TW + x] = t.fg;
                             }
                         }
                     }
@@ -166,40 +146,40 @@ fn draw_frame(pal: &mut Pal) -> Vec<u8> {
     let ink = pal.idx([0x4A, 0x4A, 0x4A]);
     let screw = pal.idx([0xC9, 0xC4, 0xBB]);
     let mut cv = vec![mid; W * H];
-    rect(&mut cv, 0, 0, W, 3, hi);
-    rect(&mut cv, 0, 0, 3, H, hi);
-    rect(&mut cv, 0, H - 3, W, 3, lo);
-    rect(&mut cv, W - 3, 0, 3, H, lo);
+    rect(&mut cv, 0, 0, W, 4, hi);
+    rect(&mut cv, 0, 0, 4, H, hi);
+    rect(&mut cv, 0, H - 4, W, 4, lo);
+    rect(&mut cv, W - 4, 0, 4, H, lo);
     // recessed board well
-    let (bx, by, bw, bh) = (FRX - 8, FT - 8, COLS * TW + 16, ROWS * TH + 16);
+    let (bx, by, bw, bh) = (FRX - 12, FT - 12, COLS * TW + 24, ROWS * TH + 24);
     rect(&mut cv, bx, by, bw, bh, dark);
-    rect(&mut cv, bx, by, bw, 2, darker);
-    rect(&mut cv, bx, by, 2, bh, darker);
-    rect(&mut cv, bx, by + bh - 2, bw, 2, rim);
-    rect(&mut cv, bx + bw - 2, by, 2, bh, rim);
-    rect(&mut cv, FRX - 2, FT - 2, COLS * TW + 4, ROWS * TH + 4, pal.idx(BOARD_BG));
+    rect(&mut cv, bx, by, bw, 3, darker);
+    rect(&mut cv, bx, by, 3, bh, darker);
+    rect(&mut cv, bx, by + bh - 3, bw, 3, rim);
+    rect(&mut cv, bx + bw - 3, by, 3, bh, rim);
+    rect(&mut cv, FRX - 3, FT - 3, COLS * TW + 6, ROWS * TH + 6, pal.idx(BOARD_BG));
     // engraved label under the board
     let label = "ELLIYEEN";
-    let (scale, gap) = (2usize, 6usize);
+    let (scale, gap) = (3usize, 9usize);
     let lw = label.len() * (5 * scale + gap) - gap;
-    let (lx, ly) = ((W - lw) / 2, FT + ROWS * TH + 14);
-    draw_text(&mut cv, label, lx + 1, ly + 1, scale, gap, hi);
+    let (lx, ly) = ((W - lw) / 2, FT + ROWS * TH + 21);
+    draw_text(&mut cv, label, lx + 2, ly + 2, scale, gap, hi);
     draw_text(&mut cv, label, lx, ly, scale, gap, ink);
     // small screws either side of the label
-    for &sx in &[FRX + 10, W - FRX - 11] {
-        let sy = ly + 7;
-        for dy in 0..7usize {
-            for dx in 0..7usize {
-                let (ox, oy) = (dx as i32 - 3, dy as i32 - 3);
-                if ox * ox + oy * oy <= 10 {
-                    cv[(sy + dy - 3) * W + sx + dx - 3] = screw;
+    for &sx in &[FRX + 15, W - FRX - 16] {
+        let sy = ly + 10;
+        for dy in 0..10usize {
+            for dx in 0..10usize {
+                let (ox, oy) = (dx as i32 - 5, dy as i32 - 5);
+                if ox * ox + oy * oy <= 22 {
+                    cv[(sy + dy - 5) * W + sx + dx - 5] = screw;
                 }
             }
         }
-        rect(&mut cv, sx - 2, sy, 5, 1, lo);
+        rect(&mut cv, sx - 3, sy - 1, 7, 2, lo);
     }
     // rounded corners: transparent outside the arc
-    let rad = 16i32;
+    let rad = 24i32;
     for y in 0..H as i32 {
         for x in 0..W as i32 {
             let cx = x.clamp(rad, W as i32 - 1 - rad);
@@ -214,7 +194,7 @@ fn draw_frame(pal: &mut Pal) -> Vec<u8> {
 
 fn stagger(r: usize, c: usize) -> f64 {
     let jitter = (((r * 31 + c * 17) % 11) as f64) * 0.008;
-    c as f64 * 0.012 + r as f64 * 0.02 + jitter
+    c as f64 * 0.008 + r as f64 * 0.013 + jitter
 }
 
 struct Out {
@@ -260,22 +240,20 @@ fn main() {
                     }
                 }
                 if cell.anim.is_none() && cell.cur != target[i] {
-                    let mut seq = vec![cell.cur];
-                    let mut each = 0.07; // ongoing motion: quick flips so moving art stays legible
-                    let start = if tl < 0.15 {
-                        each = 0.15;
+                    if tl < 0.15 {
                         // scene change: tiles shuffle through a few colours before settling
+                        let mut seq = vec![cell.cur];
                         let n = 1 + (hash(r, c) as usize % 3) + c * 2 / COLS;
                         for k in 0..n {
                             let j = hash(r + k * 7, c * 13 + step) as usize % target.len();
                             seq.push(Tile::solid(target[j].bg));
                         }
-                        t + stagger(r, c)
+                        seq.push(target[i]);
+                        cell.anim = Some(Anim { seq, start: t + stagger(r, c), each: 0.15 });
                     } else {
-                        t
-                    };
-                    seq.push(target[i]);
-                    cell.anim = Some(Anim { seq, start, each });
+                        // motion inside a scene snaps, so moving art and lettering stay sharp
+                        cell.cur = target[i];
+                    }
                 }
                 let px: Vec<u8> = match &cell.anim {
                     None => faces.entry(cell.cur).or_insert_with(|| make_face(&cell.cur, &mut pal)).clone(),
@@ -332,7 +310,7 @@ fn main() {
     }
 
     let total_cs: u32 = out.frames.iter().map(|f| f.5 as u32).sum();
-    assert_eq!(total_cs, (LOOP_SECS * 100.0) as u32, "loop must be exactly 60 s");
+    assert_eq!(total_cs, (LOOP_SECS * 100.0) as u32, "loop length mismatch");
 
     let flat: Vec<u8> = pal.list.iter().flatten().copied().collect();
     let gif_path = out_dir.join("splitflap.gif");

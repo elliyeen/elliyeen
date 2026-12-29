@@ -3,10 +3,13 @@
 
 pub type Rgb = [u8; 3];
 
-pub const ROWS: usize = 12;
-pub const COLS: usize = 48;
-pub const TW: usize = 16; // tile width in px
-pub const TH: usize = 20; // tile height in px
+pub const ROWS: usize = 18;
+pub const COLS: usize = 72;
+pub const TW: usize = 16; // tile width in px (the GIF is rendered at about 1.5x its display size)
+pub const TH: usize = 22; // tile height in px
+/// Tile size in the units the round art (sun, Earth, wheels) is drawn in.
+const AW: usize = 22;
+const AH: usize = 30;
 pub const SCENE_SECS: f64 = 5.0;
 pub const LOOP_SECS: f64 = 80.0;
 pub const SCENES: usize = 16;
@@ -78,28 +81,34 @@ fn stamp(b: &mut Board, art: &[String], top: i64, left: i64, colour: &dyn Fn(cha
     }
 }
 
+/// Filled rectangle, inclusive tile coordinates.
+fn fill(b: &mut Board, r0: i64, r1: i64, c0: i64, c1: i64, col: Rgb) {
+    for r in r0..=r1 {
+        for c in c0..=c1 {
+            set(b, r, c, col);
+        }
+    }
+}
+
+/// Filled disc; tiles are taller than wide, so distance is measured in pixels.
+fn disc(b: &mut Board, r: i64, c: i64, radius_px: f64, col: Rgb) {
+    let (rr, rc) = ((radius_px / AH as f64).ceil() as i64, (radius_px / AW as f64).ceil() as i64);
+    for dr in -rr..=rr {
+        for dc in -rc..=rc {
+            let (x, y) = ((dc * AW as i64) as f64, (dr * AH as i64) as f64);
+            if x * x + y * y <= radius_px * radius_px {
+                set(b, r + dr, c + dc, col);
+            }
+        }
+    }
+}
+
 fn lines(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
 }
 
 fn mirror(a: &[String]) -> Vec<String> {
     a.iter().map(|s| s.chars().rev().collect()).collect()
-}
-
-/// Stretch a sprite vertically by repeating source rows per `map`.
-/// Repeated rows swap each `(text_char, fill_char)` so lettering is only drawn once.
-fn vstretch(a: &[String], map: &[usize], fill: &[(char, char)]) -> Vec<String> {
-    let mut out = Vec::with_capacity(map.len());
-    for (k, &i) in map.iter().enumerate() {
-        let mut row = a[i].clone();
-        if k > 0 && map[k - 1] == i {
-            for &(from, to) in fill {
-                row = row.replace(from, &to.to_string());
-            }
-        }
-        out.push(row);
-    }
-    out
 }
 
 /// Colour at fraction `t` (0..1) along a list of anchor colours.
@@ -126,12 +135,14 @@ pub fn board_at(t: f64) -> (Board, f64) {
     let t = t.rem_euclid(LOOP_SECS);
     let idx = ((t / SCENE_SECS) as usize).min(SCENES - 1);
     let tl = t - idx as f64 * SCENE_SECS;
+    // art moves at 5 steps a second, which keeps the GIF small
+    let tl = (tl * 5.0 + 1e-6).floor() / 5.0;
     let b = match idx {
         0 => peace(),
-        1 => values(&[(5, "DO NO HARM.", WHITE)]),
-        2 => values(&[(5, "ALWAYS DO WHAT IS RIGHT.", WHITE)]),
-        3 => values(&[(4, "Culture eats strategy for breakfast.", WHITE), (7, "\u{2014} Mark Fields", ORANGE_LIGHT)]),
-        4 => values(&[(4, "The joint doesn't know", WHITE), (6, "that it will be visable.", WHITE)]),
+        1 => values(&[(8, "DO NO HARM.", WHITE)]),
+        2 => values(&[(8, "ALWAYS DO WHAT IS RIGHT.", WHITE)]),
+        3 => values(&[(7, "Culture eats strategy for breakfast.", WHITE), (10, "\u{2014} Mark Fields", ORANGE_LIGHT)]),
+        4 => values(&[(7, "The joint doesn't know", WHITE), (9, "that it will be visable.", WHITE)]),
         5 => beach(tl),
         6 => earth(tl),
         7 => f1(tl),
@@ -162,8 +173,8 @@ pub fn peace() -> Board {
         }
     }
     let mid = ROWS / 2;
-    put_text(&mut b, mid - 1, 18, "PEACE WORLD!", WHITE, ORANGE);
-    put_text(&mut b, mid + 1, 18, "I'M ABDULLAH", WHITE, ORANGE);
+    put_text(&mut b, mid - 1, (COLS - 12) / 2, "PEACE WORLD!", WHITE, ORANGE);
+    put_text(&mut b, mid + 1, (COLS - 12) / 2, "I'M ABDULLAH", WHITE, ORANGE);
     b
 }
 
@@ -190,124 +201,148 @@ fn values(lines: &[(usize, &str, Rgb)]) -> Board {
 fn beach(tl: f64) -> Board {
     let sky: [Rgb; 5] = [[0x2A, 0x17, 0x5C], [0x6A, 0x2A, 0x86], [0xB8, 0x45, 0x8A], [0xE0, 0x59, 0x5A], [0xF7, 0xA4, 0x41]];
     let sea: [Rgb; 3] = [[0x2F, 0x86, 0xC4], [0x1D, 0x5E, 0x94], [0x12, 0x40, 0x6E]];
-    let sun: Rgb = [0xFF, 0xE2, 0x7A];
-    let sun_edge: Rgb = [0xFF, 0xC8, 0x57];
-    let glint: Rgb = [0xF7, 0xC0, 0x5A];
-    let sand: Rgb = [0xEA, 0xD3, 0x9C];
-    let wet: Rgb = [0xC9, 0xAE, 0x78];
-    let ray: Rgb = [0xFF, 0xC3, 0x6B];
-    let hz = ROWS / 2; // horizon row
+    let hz: i64 = 10; // horizon row
     let mut b = new_board(INK);
-    let (cx, cy) = (COLS as f64 * TW as f64 / 2.0, hz as f64 * TH as f64);
     for r in 0..hz {
-        let base = ramp(&sky, (r as f64 + 0.5) / hz as f64);
+        let col = ramp(&sky, (r as f64 + 0.5) / hz as f64);
+        fill(&mut b, r, r, 0, COLS as i64 - 1, col);
+    }
+    // half sun resting on the horizon
+    let (cx, cy) = (COLS as f64 * AW as f64 / 2.0, hz as f64 * AH as f64);
+    for r in 0..hz {
         for c in 0..COLS {
-            let (x, y) = ((c as f64 + 0.5) * TW as f64, (r as f64 + 0.5) * TH as f64);
-            let (dx, dy) = (x - cx, cy - y);
+            let (dx, dy) = ((c as f64 + 0.5) * AW as f64 - cx, cy - (r as f64 + 0.5) * AH as f64);
             let d = (dx * dx + dy * dy).sqrt();
-            let a = dy.atan2(dx);
-            let col = if d < 88.0 {
-                if d > 68.0 { sun_edge } else { sun }
-            } else if d < 400.0 && (((a + tl * 0.08) * 5.0).floor() as i64).rem_euclid(2) == 0 {
-                mix(base, ray, 0.22)
-            } else {
-                base
-            };
-            set(&mut b, r as i64, c as i64, col);
+            if d < 150.0 {
+                let col = if d > 122.0 { [0xFF, 0xC8, 0x57] } else if d > 80.0 { [0xFF, 0xE2, 0x7A] } else { [0xFF, 0xF1, 0xB8] };
+                set(&mut b, r, c as i64, col);
+            }
         }
     }
-    // sea with rolling waves
-    for r in hz..ROWS {
-        let base = ramp(&sea, (r - hz) as f64 / (ROWS - hz - 1) as f64);
-        for c in 0..COLS {
-            let w = ((c as f64) * 0.5 + (r as f64) * 0.9 + tl * 3.4).sin();
-            let col = if w > 0.93 {
+    // thin clouds
+    for &(r, c0, len) in &[(2i64, 17i64, 9i64), (3, 20, 8), (1, 47, 7), (2, 50, 8)] {
+        fill(&mut b, r, r, c0, c0 + len, [0xD9, 0x7A, 0xA6]);
+    }
+    // sea, waves and the sun's reflection
+    for r in hz..ROWS as i64 {
+        let base = ramp(&sea, (r - hz) as f64 / (ROWS as i64 - hz - 1) as f64);
+        for c in 0..COLS as i64 {
+            let w = ((c as f64) * 0.42 + (r as f64) * 1.3 + tl * 3.4).sin();
+            let half = 8 - (r - hz);
+            let glint = (c - 36).abs() < half && (c as f64 * 1.7 + r as f64 * 2.3 + tl * 4.0).sin() > 0.0;
+            let col = if glint {
+                [0xF7, 0xC0, 0x5A]
+            } else if w > 0.97 {
                 WHITE
-            } else if w > 0.74 {
-                [0xA9, 0xD6, 0xF0]
-            } else if r < hz + 4 && (21..27).contains(&c) && ((c as f64 * 1.3 + tl * 4.0).sin() > -0.2) {
-                glint
+            } else if w > 0.86 {
+                [0x8F, 0xC8, 0xEA]
             } else {
                 base
             };
-            set(&mut b, r as i64, c as i64, col);
+            set(&mut b, r, c, col);
         }
     }
     // birds
-    for i in 0..4usize {
-        let c = 31.0 + i as f64 * 4.0 + tl * 1.4;
-        let (r, c) = (2 + (i % 3) as i64, c as i64);
-        let up = (((tl * 2.0) as i64) + i as i64) % 2 == 0;
+    for i in 0..3i64 {
+        let c = (44.0 + i as f64 * 5.0 + tl * 1.6) as i64;
+        let r = 3 + (i % 2) * 2;
+        let lift = if (((tl * 2.0) as i64) + i) % 2 == 0 { -1 } else { 0 };
         let bird: Rgb = [0x1A, 0x10, 0x30];
-        if up {
-            set(&mut b, r - 1, c - 1, bird);
-            set(&mut b, r, c, bird);
-            set(&mut b, r - 1, c + 1, bird);
-        } else {
-            set(&mut b, r, c - 1, bird);
-            set(&mut b, r - 1, c, bird);
-            set(&mut b, r, c + 1, bird);
+        set(&mut b, r, c, bird);
+        for d in [-1i64, 1] {
+            set(&mut b, r + lift, c + d, bird);
+            set(&mut b, r + lift, c + 2 * d, bird);
         }
     }
     // sand with a breathing shoreline, both sides
-    let shore = 8 + (1.2 * (tl * 1.6).sin()).round() as i64;
-    for r in (ROWS as i64 - 3)..ROWS as i64 {
-        let edge = shore + (r - (ROWS as i64 - 3));
-        for c in 0..edge {
-            set(&mut b, r, c, if c >= edge - 2 { wet } else { sand });
-            set(&mut b, r, COLS as i64 - 1 - c, if c >= edge - 2 { wet } else { sand });
+    let shore = 11 + (1.4 * (tl * 1.6).sin()).round() as i64;
+    for r in 13..ROWS as i64 {
+        let edge = shore + (r - 13) * 2;
+        for c in 0..=edge {
+            let col = if c == edge {
+                WHITE
+            } else if c >= edge - 2 {
+                [0xC9, 0xAE, 0x78]
+            } else if hash(r as usize, c as usize) % 9 == 0 {
+                [0xDD, 0xC4, 0x8C]
+            } else {
+                [0xEA, 0xD3, 0x9C]
+            };
+            set(&mut b, r, c, col);
+            set(&mut b, r, COLS as i64 - 1 - c, col);
         }
-        set(&mut b, r, edge, WHITE);
-        set(&mut b, r, COLS as i64 - 1 - edge, WHITE);
     }
-    // palms (taller than before)
-    let palm7 = lines(&[
-        "...gGGGGg....",
-        "..gGGgGGGg...",
-        ".gG.GgTgG.Gg.",
-        "gG....T....Gg",
-        "G.....T......",
-        "......TT.....",
-        ".....TT......",
+    // leaning palms
+    let palm = lines(&[
+        ".......gGGg...gGGg....",
+        ".....gGGGGGg.gGGGGGg..",
+        "...gGGg..gGGGGGg..gGg.",
+        "..gGg..gGGGGTGGGg...g.",
+        ".gg..gGGg.cTcc.gGGg...",
+        ".g..gGg...cTc....gGg..",
+        "...gg......TT.....gg..",
+        "..g.......TTt......g..",
+        "..........Tt..........",
+        ".........TTt..........",
+        ".........Tt...........",
+        "........TTt...........",
+        "........TTt...........",
     ]);
-    let palm = vstretch(&palm7, &[0, 1, 2, 3, 3, 4, 4, 4, 5, 6, 6], &[]);
     let col = |ch: char| match ch {
         'G' => Some(Tile::solid([0x34, 0x9B, 0x3F])),
         'g' => Some(Tile::solid([0x1F, 0x6B, 0x2E])),
-        'T' => Some(Tile::solid([0x7A, 0x4A, 0x21])),
+        'T' => Some(Tile::solid([0x8A, 0x55, 0x27])),
+        't' => Some(Tile::solid([0x5C, 0x37, 0x18])),
+        'c' => Some(Tile::solid([0x4A, 0x2C, 0x12])),
         _ => None,
     };
-    stamp(&mut b, &palm, ROWS as i64 - 11, 0, &col);
-    stamp(&mut b, &mirror(&palm), ROWS as i64 - 11, COLS as i64 - 13, &col);
+    stamp(&mut b, &palm, 3, 0, &col);
+    stamp(&mut b, &mirror(&palm), 3, COLS as i64 - 22, &col);
     b
 }
 
 // ---------- 3. Earth ----------
-/// Coarse land map: 10-degree cells. (row for latitude band index, inclusive column spans; col = (lon+180)/10)
-const LAND: [(usize, &[(usize, usize)]); 14] = [
-    (1, &[(7, 16), (27, 35)]),
-    (2, &[(1, 16), (19, 35)]),
-    (3, &[(1, 13), (17, 35)]),
-    (4, &[(5, 12), (18, 35)]),
-    (5, &[(6, 12), (17, 35)]),
-    (6, &[(6, 11), (17, 22), (23, 34)]),
-    (7, &[(8, 12), (17, 23), (25, 33)]),
-    (8, &[(10, 14), (17, 24), (29, 33)]),
-    (9, &[(11, 16), (19, 24), (29, 33)]),
-    (10, &[(10, 15), (19, 24)]),
-    (11, &[(11, 15), (19, 22), (31, 34)]),
-    (12, &[(11, 13), (20, 22), (31, 34)]),
-    (13, &[(11, 12)]),
-    (14, &[(12, 12)]),
+/// Rough continent outlines as (longitude, latitude) polygons.
+const LAND: [&[(f64, f64)]; 9] = [
+    // North and Central America
+    &[(-168.0, 66.0), (-155.0, 71.0), (-125.0, 70.0), (-95.0, 72.0), (-80.0, 63.0), (-95.0, 58.0), (-82.0, 52.0), (-64.0, 60.0), (-53.0, 47.0),
+      (-70.0, 43.0), (-76.0, 35.0), (-81.0, 25.0), (-84.0, 30.0), (-97.0, 27.0), (-97.0, 19.0), (-87.0, 21.0), (-88.0, 16.0), (-78.0, 9.0),
+      (-86.0, 11.0), (-105.0, 20.0), (-115.0, 30.0), (-124.0, 40.0), (-124.0, 49.0), (-135.0, 58.0), (-152.0, 60.0), (-165.0, 55.0)],
+    // South America
+    &[(-78.0, 9.0), (-60.0, 10.0), (-50.0, 0.0), (-35.0, -6.0), (-39.0, -15.0), (-48.0, -26.0), (-58.0, -38.0), (-65.0, -42.0), (-69.0, -55.0),
+      (-74.0, -48.0), (-71.0, -30.0), (-70.0, -18.0), (-81.0, -6.0), (-78.0, 2.0)],
+    // Greenland
+    &[(-55.0, 60.0), (-42.0, 61.0), (-20.0, 70.0), (-18.0, 82.0), (-60.0, 82.0), (-55.0, 70.0)],
+    // Africa
+    &[(-17.0, 15.0), (-10.0, 31.0), (-6.0, 36.0), (10.0, 37.0), (32.0, 31.0), (43.0, 12.0), (51.0, 12.0), (40.0, -5.0), (40.0, -15.0),
+      (33.0, -27.0), (20.0, -35.0), (12.0, -17.0), (9.0, -1.0), (9.0, 4.0), (-8.0, 4.0)],
+    // Europe
+    &[(-10.0, 36.0), (-9.0, 44.0), (-1.0, 46.0), (-5.0, 48.0), (8.0, 54.0), (5.0, 62.0), (25.0, 71.0), (40.0, 68.0), (60.0, 70.0),
+      (60.0, 45.0), (40.0, 45.0), (28.0, 41.0), (22.0, 37.0), (12.0, 45.0), (15.0, 38.0), (3.0, 43.0)],
+    // Asia
+    &[(40.0, 45.0), (60.0, 70.0), (100.0, 77.0), (180.0, 68.0), (160.0, 60.0), (140.0, 50.0), (122.0, 40.0), (120.0, 25.0), (108.0, 20.0),
+      (105.0, 2.0), (95.0, 17.0), (88.0, 22.0), (80.0, 8.0), (72.0, 20.0), (58.0, 25.0), (56.0, 18.0), (43.0, 13.0), (35.0, 30.0), (36.0, 37.0), (28.0, 41.0)],
+    // Britain
+    &[(-6.0, 50.0), (2.0, 51.0), (-2.0, 58.0), (-6.0, 58.0), (-4.0, 54.0)],
+    // Australia
+    &[(114.0, -22.0), (130.0, -12.0), (142.0, -11.0), (153.0, -28.0), (147.0, -38.0), (129.0, -32.0), (115.0, -35.0)],
+    // Borneo and New Guinea
+    &[(109.0, 2.0), (118.0, 6.0), (150.0, -6.0), (148.0, -10.0), (116.0, -4.0)],
 ];
 
-fn is_land(lon_deg: f64, lat_deg: f64) -> bool {
-    let col = (((lon_deg + 180.0) / 10.0).floor() as i64).rem_euclid(36) as usize;
-    let row = ((90.0 - lat_deg) / 10.0).floor() as i64;
-    if row < 0 {
-        return false;
-    }
-    LAND.iter().any(|(r, spans)| *r as i64 == row && spans.iter().any(|&(a, b)| col >= a && col <= b))
+fn is_land(lon: f64, lat: f64) -> bool {
+    let lon = (lon + 180.0).rem_euclid(360.0) - 180.0;
+    LAND.iter().any(|poly| {
+        let mut inside = false;
+        let mut prev = poly[poly.len() - 1];
+        for &(x, y) in poly.iter() {
+            if (y > lat) != (prev.1 > lat) && lon < (prev.0 - x) * (lat - y) / (prev.1 - y) + x {
+                inside = !inside;
+            }
+            prev = (x, y);
+        }
+        inside
+    })
 }
 
 fn earth(tl: f64) -> Board {
@@ -315,30 +350,29 @@ fn earth(tl: f64) -> Board {
     let mut b = new_board(space);
     for r in 0..ROWS {
         for c in 0..COLS {
-            if hash(r, c) % 29 == 0 {
+            if hash(r, c) % 37 == 0 {
                 let s = if hash(c, r) % 2 == 0 { WHITE } else { [0x9F, 0xB4, 0xFF] };
                 set(&mut b, r as i64, c as i64, s);
             }
         }
     }
-    // plus-shaped stars
-    for &(r, c) in &[(2i64, 7i64), (8, 13), (2, 35), (9, 40), (5, 44), (9, 4), (4, 3)] {
+    for &(r, c) in &[(3i64, 9i64), (13, 17), (2, 54), (14, 61), (8, 66), (14, 6), (7, 4)] {
         let s = [0xDD, 0xE6, 0xFF];
         for &(dr, dc) in &[(0i64, 0i64), (-1, 0), (1, 0), (0, -1), (0, 1)] {
             set(&mut b, r + dr, c + dc, s);
         }
     }
-    let (tw, th) = (TW as f64, TH as f64);
+    let (tw, th) = (AW as f64, AH as f64);
     let (cx, cy) = (COLS as f64 * tw / 2.0, ROWS as f64 * th / 2.0);
-    let rad = 112.0;
-    let view = (-85.0 + tl * 4.0_f64).to_radians(); // drifts east, Americas centred
+    let rad = 244.0;
+    let view = (-92.0 + tl * 6.0_f64).to_radians(); // drifts east, Americas centred
     for r in 0..ROWS {
         for c in 0..COLS {
             let x = (c as f64 + 0.5) * tw - cx;
             let y = (r as f64 + 0.5) * th - cy;
             let d = (x * x + y * y).sqrt() / rad;
             if d > 1.0 {
-                if d < 1.12 {
+                if d < 1.08 {
                     set(&mut b, r as i64, c as i64, [0x16, 0x2B, 0x5C]);
                 }
                 continue;
@@ -347,9 +381,9 @@ fn earth(tl: f64) -> Board {
             let lon = (x / rad).atan2(z) + view;
             let lat = (-y / rad).asin();
             let (lond, latd) = (lon.to_degrees(), lat.to_degrees());
-            let edge = d > 0.82;
-            let cloud = (lon * 4.0 + lat * 6.0 + 2.0).sin() * (lon * 3.0 - lat * 5.0).sin() > 0.62;
-            let col = if latd.abs() > 72.0 || cloud {
+            let edge = d > 0.85;
+            let cloud = (lon * 5.0 + lat * 8.0 + 2.0).sin() * (lon * 4.0 - lat * 6.0).sin() > 0.78;
+            let col = if latd.abs() > 74.0 || cloud {
                 if edge { [0xC9, 0xD6, 0xEE] } else { [0xF2, 0xF6, 0xFF] }
             } else if is_land(lond, latd) {
                 if edge { [0x2A, 0x7A, 0x3E] } else { [0x3D, 0xAA, 0x55] }
@@ -368,133 +402,172 @@ fn earth(tl: f64) -> Board {
 fn f1(tl: f64) -> Board {
     let night: Rgb = [0x0E, 0x16, 0x30];
     let asphalt: Rgb = [0x23, 0x25, 0x2B];
+    let red: Rgb = [0xE1, 0x06, 0x00];
+    let dred: Rgb = [0x8E, 0x05, 0x05];
+    let tyre: Rgb = [0x08, 0x08, 0x0A];
+    let rim: Rgb = [0xB8, 0xBC, 0xC4];
+    let yel: Rgb = [0xFF, 0xD2, 0x1F];
     let mut b = new_board(night);
-    let ph = (tl * 4.0) as usize;
-    let kerb_row = ROWS - 1;
-    let track_top = ROWS - 4;
+    let ph = (tl * 6.0) as usize;
+    fill(&mut b, 14, 16, 0, COLS as i64 - 1, asphalt);
     for c in 0..COLS {
-        for r in track_top..kerb_row {
-            set(&mut b, r as i64, c as i64, asphalt);
-        }
-        let kerb = if (c + ph) % 2 == 0 { [0xD9, 0x1E, 0x2B] } else { WHITE };
-        set(&mut b, kerb_row as i64, c as i64, kerb);
+        let kerb = if (c + ph) % 4 < 2 { [0xD9, 0x1E, 0x2B] } else { WHITE };
+        set(&mut b, 17, c as i64, kerb);
     }
     // waving chequered flag, right side
-    for r in 1..track_top - 1 {
-        for c in 41..47usize {
-            let on = (r + c + ((tl * 2.0) as usize)) % 2 == 0;
-            set(&mut b, r as i64, c as i64, if on { WHITE } else { INK });
+    let flap = (tl * 3.0) as i64;
+    for c in 60..70i64 {
+        let dy = ((c + flap) / 3) % 2;
+        for r in 1..7i64 {
+            let on = ((r - 1) / 2 + (c - 60) / 2) % 2 == 0;
+            set(&mut b, r + dy, c, if on { WHITE } else { INK });
         }
     }
-    // chevrons that light up in sequence
-    for i in 0..3usize {
-        let lit = ((tl * 3.0) as usize) % 4 > i;
-        let col = if lit { [0xFF, 0x4A, 0x2B] } else { [0x5A, 0x1E, 0x1A] };
-        set_tile(&mut b, (ROWS - 3) as i64, (36 + i * 2) as i64, Tile { bg: asphalt, ch: '>', fg: col, tall: false });
-    }
-    let x = -28.0 + 76.0 * (tl / 5.0);
-    let xi = x.floor() as i64;
-    let car6 = lines(&[
-        "RRRRR...........YY.........",
-        ".KRRRRRfnRRRRRRRRR.........",
-        "..RRRRRRRRRRRRRRRRRRRRRRWW",
-        "...KKKRRRRRRRRRRRRRKKKRRR.",
-        "..KKGKK...........KKGKK...",
-        "..KKKKK...........KKKKK.KK",
-    ]);
-    let car = vstretch(&car6, &[0, 1, 1, 2, 2, 3, 4, 4, 5], &[('f', 'R'), ('n', 'R')]);
-    let top = ROWS as i64 - 2 - car.len() as i64 + 1; // wheels sit on the lowest asphalt row
-    // speed streaks trailing the car
-    for (k, r) in [top + 2, top + 4, top + 6].iter().enumerate() {
-        let len = 12 + k as i64 * 3;
+    fill(&mut b, 1, 12, 70, 70, [0x8A, 0x8E, 0x99]);
+
+    let x = (-50.0 + 122.0 * (tl / 5.0)).floor() as i64;
+    // speed streaks
+    for (k, r) in [6i64, 9, 12].into_iter().enumerate() {
         let col = [[0x3B, 0xA3, 0xFF], [0xFF, 0x4A, 0x2B], [0x7F, 0xC8, 0xFF]][k];
-        for c in (xi - len)..xi + 4 {
-            if (c + *r) % 3 != 0 {
-                set(&mut b, *r, c, mix(night, col, 0.75));
+        for c in (x - 14 - k as i64 * 4)..x {
+            if (c + r) % 4 != 0 {
+                set(&mut b, r, c, mix(night, col, 0.7));
             }
         }
     }
-    stamp(&mut b, &car, top, xi, &|ch| match ch {
-        'R' => Some(Tile::solid([0xE1, 0x06, 0x00])),
-        'K' => Some(Tile::solid([0x10, 0x10, 0x10])),
-        'G' => Some(Tile::solid([0x9A, 0x9A, 0x9A])),
-        'W' => Some(Tile::solid(WHITE)),
-        'Y' => Some(Tile::solid([0xFF, 0xD2, 0x1F])),
-        'f' => Some(Tile { bg: [0xE1, 0x06, 0x00], ch: 'F', fg: WHITE, tall: false }),
-        'n' => Some(Tile { bg: [0xE1, 0x06, 0x00], ch: '1', fg: WHITE, tall: false }),
-        _ => None,
-    });
+    // rear wing
+    fill(&mut b, 5, 5, x, x + 8, red);
+    fill(&mut b, 6, 6, x, x + 7, dred);
+    fill(&mut b, 7, 10, x + 2, x + 3, dred);
+    // airbox and driver
+    fill(&mut b, 6, 6, x + 17, x + 20, red);
+    fill(&mut b, 7, 8, x + 15, x + 21, red);
+    disc(&mut b, 7, x + 25, 34.0, yel);
+    fill(&mut b, 7, 7, x + 25, x + 27, INK); // visor
+    // halo
+    fill(&mut b, 6, 6, x + 23, x + 29, rim);
+    set(&mut b, 7, x + 30, rim);
+    // body and tapering nose
+    fill(&mut b, 9, 9, x + 9, x + 33, red);
+    fill(&mut b, 10, 11, x + 4, x + 38, red);
+    fill(&mut b, 11, 11, x + 39, x + 43, red);
+    fill(&mut b, 12, 12, x + 39, x + 47, red);
+    fill(&mut b, 12, 12, x + 9, x + 33, dred);
+    fill(&mut b, 13, 13, x + 11, x + 33, tyre); // floor
+    fill(&mut b, 9, 9, x + 9, x + 17, dred);
+    fill(&mut b, 11, 11, x + 18, x + 31, WHITE); // sidepod stripe
+    // front wing
+    fill(&mut b, 13, 13, x + 43, x + 49, WHITE);
+    fill(&mut b, 14, 14, x + 45, x + 49, red);
+    // race number
+    for (i, ch) in "F1".chars().enumerate() {
+        set_tile(&mut b, 10, x + 20 + i as i64, Tile { bg: red, ch, fg: WHITE, tall: false });
+    }
+    // wheels with spinning spokes
+    for wc in [x + 6, x + 37] {
+        disc(&mut b, 13, wc, 100.0, tyre);
+        disc(&mut b, 13, wc, 52.0, rim);
+        let spin = ((tl * 8.0) as i64) % 2 == 0;
+        for d in [-1i64, 1] {
+            set(&mut b, 13 + d, wc + if spin { d } else { -d }, INK);
+        }
+        set(&mut b, 13, wc, yel);
+    }
     b
 }
 
 // ---------- 5. DART light rail, right → left ----------
 fn dart(tl: f64) -> Board {
     let sky: Rgb = [0x3A, 0x4F, 0x86];
-    let mut b = new_board(sky);
     let bld: Rgb = [0x0A, 0x10, 0x20];
+    let bld2: Rgb = [0x18, 0x22, 0x42];
     let lit: Rgb = [0xFF, 0xD1, 0x66];
-    let base = ROWS - 7; // skyline bottom row (train covers rows base+1..)
-    for c in 0..COLS {
-        let mut h = 2 + (hash(0, c) % 3) as usize;
-        if (24..42).contains(&c) {
-            h += 2;
-        }
-        let h = h.min(base + 1);
-        for r in (base + 1 - h)..=base {
-            let col = if hash(r, c) % 6 == 0 { lit } else { bld };
-            set(&mut b, r as i64, c as i64, col);
-        }
-    }
-    // Reunion Tower
-    for r in 1..=base {
-        set(&mut b, r as i64, 38, bld);
-    }
-    for c in 37..40 {
-        set(&mut b, 0, c, [0xDD, 0xF4, 0xFF]);
-    }
-    set(&mut b, 0, 38, [0x7D, 0xD3, 0xFC]);
-    // track
-    for c in 0..COLS {
-        let col = if (c + (tl * 3.0) as usize) % 3 == 0 { [0x6A, 0x6A, 0x6A] } else { [0x4A, 0x4A, 0x4A] };
-        set(&mut b, ROWS as i64 - 1, c as i64, col);
-    }
-    // yellow chevrons that flow right-to-left
-    for i in 0..4usize {
-        let lit_ = ((tl * 3.0) as usize) % 5 > i;
-        let col = if lit_ { [0xFF, 0xC7, 0x2C] } else { [0x5A, 0x4A, 0x20] };
-        set_tile(&mut b, 1, (4 + (3 - i) * 2) as i64, Tile { bg: sky, ch: '<', fg: col, tall: false });
-    }
-    let car0 = ["BBBBBBBBBBBBBB", "WWWBWWBWWBWWBB", "YYYYYYYYYYYYYY", "BKKBBBBBBBBKKB"];
-    let car1 = ["BBBBBBBBBBBBBB", "BWWBWWBWWBWWBB", "YYYYdartYYYYYY", "BKKBBBBBBBBKKB"];
-    let car2 = ["BBBBBBBBBBBBBB", "BWWBWWBWWBWWBB", "YYYYYYYYYYYYYY", "BKKBBBBBBBBKKB"];
-    let mut rows = vec![String::new(); 4];
-    for (i, car) in [car0, car1, car2].iter().enumerate() {
-        for r in 0..4 {
-            rows[r].push_str(car[r]);
-            if i < 2 {
-                rows[r].push(if r == 0 { '.' } else { 'K' });
+    let mut b = new_board(sky);
+    let ground = ROWS as i64 - 2;
+    // skyline: (left column, width, roof row)
+    for (i, &(c0, w, top)) in [(0i64, 5i64, 6i64), (6, 4, 4), (11, 6, 7), (18, 5, 3), (24, 4, 5), (29, 6, 2), (36, 5, 6), (42, 4, 4), (47, 6, 7), (60, 5, 3), (66, 6, 5)]
+        .iter()
+        .enumerate()
+    {
+        fill(&mut b, top, ground, c0, c0 + w - 1, if i % 2 == 0 { bld } else { bld2 });
+        for r in (top + 1..ground).step_by(2) {
+            for c in (c0 + 1..c0 + w - 1).step_by(2) {
+                if hash(r as usize, c as usize) % 3 == 0 {
+                    set(&mut b, r, c, lit);
+                }
             }
         }
     }
-    rows[0].replace_range(0..1, ".");
-    rows[3].replace_range(0..1, ".");
-    // taller train: 2-row windows and 2-row stripe
-    let rows = vstretch(&rows, &[0, 0, 1, 1, 2, 2, 3], &[('d', 'Y'), ('a', 'Y'), ('r', 'Y'), ('t', 'Y')]);
-    let x = COLS as f64 - (COLS as f64 + 44.0) * (tl / 5.0);
-    let navy: Rgb = [0x0F, 0x2A, 0x55];
+    // Reunion Tower: shaft and lit geodesic ball
+    fill(&mut b, 4, ground, 55, 55, [0x9A, 0xA6, 0xC0]);
+    fill(&mut b, 4, ground, 57, 57, [0x9A, 0xA6, 0xC0]);
+    disc(&mut b, 2, 56, 66.0, [0x7D, 0xD3, 0xFC]);
+    disc(&mut b, 2, 56, 34.0, [0xDD, 0xF4, 0xFF]);
+    // chevrons that flow right-to-left
+    for i in 0..4usize {
+        let on = ((tl * 3.0) as usize) % 5 > i;
+        let col = if on { [0xFF, 0xC7, 0x2C] } else { [0x5A, 0x4A, 0x20] };
+        set_tile(&mut b, 1, (4 + (3 - i) * 2) as i64, Tile { bg: sky, ch: '<', fg: col, tall: false });
+    }
+    // rails and ties
+    fill(&mut b, ROWS as i64 - 1, ROWS as i64 - 1, 0, COLS as i64 - 1, [0x4A, 0x4A, 0x4A]);
+    for c in 0..COLS {
+        if (c + (tl * 6.0) as usize) % 4 == 0 {
+            set(&mut b, ROWS as i64 - 1, c as i64, [0x8A, 0x8A, 0x8A]);
+        }
+    }
+
+    let blue: Rgb = [0x2F, 0x86, 0xF0];
+    let white: Rgb = [0xF2, 0xF6, 0xFF];
+    let glass: Rgb = [0x16, 0x24, 0x3C];
     let yel: Rgb = [0xFF, 0xC7, 0x2C];
-    let top = ROWS as i64 - 1 - rows.len() as i64;
-    stamp(&mut b, &rows, top, x.floor() as i64, &|ch| match ch {
-        'B' => Some(Tile::solid([0x2F, 0x86, 0xF0])),
-        'W' => Some(Tile::solid(WHITE)),
-        'Y' => Some(Tile::solid(yel)),
-        'K' => Some(Tile::solid([0x10, 0x10, 0x10])),
-        'd' => Some(Tile { bg: yel, ch: 'D', fg: navy, tall: false }),
-        'a' => Some(Tile { bg: yel, ch: 'A', fg: navy, tall: false }),
-        'r' => Some(Tile { bg: yel, ch: 'R', fg: navy, tall: false }),
-        't' => Some(Tile { bg: yel, ch: 'T', fg: navy, tall: false }),
-        _ => None,
-    });
+    let dark: Rgb = [0x10, 0x10, 0x10];
+    let navy: Rgb = [0x0F, 0x2A, 0x55];
+    const LEN: i64 = 26;
+    let x = (COLS as f64 - (COLS as f64 + 3.0 * LEN as f64 + 2.0) * (tl / 5.0)).floor() as i64;
+    for car in 0..3i64 {
+        let c0 = x + car * (LEN + 1);
+        let c1 = c0 + LEN - 1;
+        let nose = if car == 0 { 3 } else { 0 };
+        fill(&mut b, 8, 8, c0 + nose + 1, c1 - 1, [0xC9, 0xD6, 0xEE]); // roof
+        for r in 9..=15i64 {
+            let inset = if car == 0 { (12 - r).max(0) } else { 0 };
+            let col = match r {
+                9 => blue,
+                10 | 11 => white,
+                12 => blue,
+                13 => yel,
+                _ => blue,
+            };
+            fill(&mut b, r, r, c0 + inset, c1, col);
+        }
+        // windows and doors
+        let mut w = c0 + nose + 2;
+        while w + 3 <= c1 - 1 {
+            fill(&mut b, 10, 11, w, w + 2, glass);
+            w += 5;
+        }
+        for d in [c0 + 10, c0 + 20] {
+            fill(&mut b, 10, 14, d, d + 1, navy);
+        }
+        if car == 0 {
+            fill(&mut b, 10, 11, c0 + 2, c0 + 3, glass);
+            set(&mut b, 13, c0, WHITE); // headlight
+        }
+        // bogies
+        for wc in [c0 + 5, c0 + LEN - 6] {
+            disc(&mut b, 16, wc - 2, 26.0, dark);
+            disc(&mut b, 16, wc + 2, 26.0, dark);
+        }
+        if car < 2 {
+            fill(&mut b, 10, 14, c1 + 1, c1 + 1, dark); // gangway
+        }
+        if car == 1 {
+            for (i, ch) in "DART".chars().enumerate() {
+                set_tile(&mut b, 13, c0 + 13 + i as i64, Tile { bg: yel, ch, fg: navy, tall: false });
+            }
+        }
+    }
     b
 }
 
@@ -513,11 +586,11 @@ fn language(k: usize, tl: f64) -> Board {
         set(&mut b, 1, 3 + i as i64 * 2, *col);
     }
     let prompt_bg: Rgb = [0x0F, 0x3A, 0x1F];
-    set_tile(&mut b, ROWS as i64 / 2, 5, Tile { bg: prompt_bg, ch: '>', fg: GREEN, tall: false });
-    set_tile(&mut b, ROWS as i64 / 2, 6, Tile { bg: prompt_bg, ch: '_', fg: GREEN, tall: false });
+    set_tile(&mut b, ROWS as i64 / 2, 17, Tile { bg: prompt_bg, ch: '>', fg: GREEN, tall: false });
+    set_tile(&mut b, ROWS as i64 / 2, 18, Tile { bg: prompt_bg, ch: '_', fg: GREEN, tall: false });
     let prefix = "WE BUILD IN ";
-    put_text(&mut b, ROWS / 2, 9, prefix, [0xF2, 0xF2, 0xF2], win);
-    let start = 9 + prefix.len();
+    put_text(&mut b, ROWS / 2, 21, prefix, [0xF2, 0xF2, 0xF2], win);
+    let start = 21 + prefix.len();
     let len = name.len();
     let n = if tl < 0.5 { 0 } else { (((tl - 0.5) / 0.11) as usize + 1).min(len) };
     for (i, ch) in name.chars().take(n).enumerate() {

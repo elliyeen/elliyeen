@@ -17,8 +17,8 @@ cargo run --release -- --out ../../assets --stills /tmp/stills   # also dump rev
 - Art inside a scene moves 5 steps a second, which keeps the GIF small.
 - Scene changes shuffle every tile through several colours before it settles; motion inside a scene snaps without flipping so moving art and lettering stay sharp.
 - Loop is exactly 80 s, sixteen 5 s scenes in this order: greeting, `DO NO HARM.`, `ALWAYS DO WHAT IS RIGHT.`,
-  `Culture eats strategy for breakfast.` with `— Mark Fields` on its own line, `The joint doesn't know that it will be visable.`
-  (verbatim, including "visable", until the owner authorises a correction), beach, Earth, F1 left to right,
+  `Culture eats strategy for breakfast.` with `— Mark Fields` on its own line, `The joint doesn't know that it will be visible.`
+  beach, Earth, F1 left to right,
   DART right to left, then seven language slots (Rust, TypeScript, JavaScript, HTML, Python, Go, CSS).
 - Sentence-case scenes use a 9-row lowercase glyph cell (`glyph9` in `src/font.rs`) so letters and descenders render.
 - Attribution: "— Mark Fields" is as requested by the owner. The quotation is also often credited to Peter Drucker and has not been verified against a primary source, so treat the attribution as unconfirmed.

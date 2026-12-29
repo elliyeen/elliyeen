@@ -142,7 +142,7 @@ pub fn board_at(t: f64) -> (Board, f64) {
         1 => values(&[(8, "DO NO HARM.", WHITE)]),
         2 => values(&[(8, "ALWAYS DO WHAT IS RIGHT.", WHITE)]),
         3 => values(&[(7, "Culture eats strategy for breakfast.", WHITE), (10, "\u{2014} Mark Fields", ORANGE_LIGHT)]),
-        4 => values(&[(7, "The joint doesn't know", WHITE), (9, "that it will be visable.", WHITE)]),
+        4 => values(&[(7, "The joint doesn't know", WHITE), (9, "that it will be visible.", WHITE)]),
         5 => beach(tl),
         6 => earth(tl),
         7 => f1(tl),
